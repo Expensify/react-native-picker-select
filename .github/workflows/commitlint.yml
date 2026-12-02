@@ -3,7 +3,7 @@ on: [push, pull_request]
 
 jobs:
   commitlint:
-    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2404
 
     steps:
       - name: Checkout repository
