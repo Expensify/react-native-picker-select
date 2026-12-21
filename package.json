@@ -56,7 +56,9 @@
     "react-test-renderer": "^19.0.0"
   },
   "resolutions": {
-    "shell-quote": "^1.9.0"
+    "cross-spawn": "^7.1.2",
+    "shell-quote": "^1.9.0",
+    "ws": "^5.2.5"
   },
   "peerDependencies": {
     "@react-native-picker/picker": "^2.4.0"
@@ -81,8 +83,5 @@
     "transformIgnorePatterns": [
       "node_modules/?!(@react-native-picker/picker)"
     ]
-  },
-  "resolutions": {
-    "cross-spawn": "^7.1.2"
   }
 }
