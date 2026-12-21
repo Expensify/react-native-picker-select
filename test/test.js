@@ -1,983 +1,672 @@
-import React from "react";
-import { Keyboard, Platform, View } from "react-native";
-import RNPickerSelect from "../src";
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Keyboard, Platform, StyleSheet, View } from 'react-native';
+import RNPickerSelect from '../src';
+
+jest.mock('@react-native-picker/picker', () => {
+  const React = require('react');
+  const { View, Text } = require('react-native');
+
+  // forwardRef without attaching the ref, so a ref passed through pickerProps keeps its value
+  const MockPicker = React.forwardRef(
+    ({ testID, onValueChange, selectedValue, children }, _ref) => (
+      <View testID={testID} onValueChange={onValueChange} selectedValue={selectedValue}>
+        {children}
+      </View>
+    )
+  );
+
+  MockPicker.Item = function PickerItem({ label, value, style, testID: itemTestID }) {
+    return (
+      <Text
+        testID={itemTestID !== undefined ? itemTestID : `picker_item_${String(value)}`}
+        style={style}
+      >
+        {label}
+      </Text>
+    );
+  };
+
+  return { Picker: MockPicker };
+});
 
 const selectItems = [
-  {
-    label: "Red",
-    value: "red",
-  },
-  {
-    label: "Orange",
-    value: "orange",
-  },
-  {
-    label: "Yellow",
-    value: "yellow",
-  },
-  {
-    label: "Green",
-    value: "green",
-  },
-  {
-    label: "Blue",
-    value: "blue",
-  },
-  {
-    label: "Indigo",
-    value: "indigo",
-  },
+  { label: 'Red', value: 'red' },
+  { label: 'Orange', value: 'orange' },
+  { label: 'Yellow', value: 'yellow' },
+  { label: 'Green', value: 'green' },
+  { label: 'Blue', value: 'blue' },
+  { label: 'Indigo', value: 'indigo' },
 ];
 
 const objectSelectItems = [
-  {
-    label: "Red",
-    value: { label: "red" },
-  },
-  {
-    label: "Orange",
-    value: { label: "orange" },
-  },
-  {
-    label: "Yellow",
-    value: { label: "yellow" },
-  },
-  {
-    label: "Green",
-    value: { label: "green" },
-  },
-  {
-    label: "Blue",
-    value: { label: "blue" },
-  },
-  {
-    label: "Indigo",
-    value: { label: "indigo" },
-  },
+  { label: 'Red', value: { label: 'red' } },
+  { label: 'Orange', value: { label: 'orange' } },
+  { label: 'Yellow', value: { label: 'yellow' } },
+  { label: 'Green', value: { label: 'green' } },
+  { label: 'Blue', value: { label: 'blue' } },
+  { label: 'Indigo', value: { label: 'indigo' } },
 ];
 
-const violet = { label: "Violet", value: "violet" };
+const violet = { label: 'Violet', value: 'violet' };
 
 const placeholder = {
-  label: "Select a color...",
+  label: 'Select a color...',
   value: null,
 };
 
 const noop = () => {};
 
-describe("RNPickerSelect", () => {
+const openPicker = () => fireEvent.press(screen.getByTestId('ios_touchable_wrapper'));
+
+const getInputValue = () => screen.getByTestId('text_input').props.value;
+
+const findStyledHostAncestor = (node) => {
+  let current = node.parent;
+  while (current && !(typeof current.type === 'string' && current.props.style)) {
+    current = current.parent;
+  }
+  return current;
+};
+
+describe('RNPickerSelect', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.spyOn(Keyboard, "dismiss");
+    jest.spyOn(Keyboard, 'dismiss');
+    Platform.OS = 'ios';
   });
 
-  describe("when provided an itemKey prop", () => {
-    it("sets the selected item via key rather than value", () => {
+  describe('when provided an itemKey prop', () => {
+    it('sets the selected item via key rather than value', () => {
       const items = [
-        {
-          label: "+1 Canada",
-          value: 1,
-          key: "canada",
-        },
-        {
-          label: "+1 USA",
-          value: 1,
-          key: "usa",
-        },
+        { label: '+1 Canada', value: 1, key: 'canada' },
+        { label: '+1 USA', value: 1, key: 'usa' },
       ];
 
-      const wrapper = shallow(
+      render(
         <RNPickerSelect
           items={items}
           placeholder={placeholder}
           itemKey="usa"
           value={1}
           onValueChange={noop}
-        />,
+        />
       );
 
-      expect(wrapper.state().selectedItem.key).toEqual("usa");
+      expect(getInputValue()).toEqual('+1 USA');
     });
   });
 
-  it("should set the selected value to state", () => {
-    const wrapper = shallow(
+  it('should set the selected value to state', () => {
+    render(<RNPickerSelect items={selectItems} placeholder={placeholder} onValueChange={noop} />);
+
+    openPicker();
+    fireEvent(screen.getByTestId('ios_picker'), 'onValueChange', 'orange', 2);
+    fireEvent(screen.getByTestId('ios_picker'), 'onValueChange', 'yellow', 3);
+
+    expect(getInputValue()).toEqual('Yellow');
+  });
+
+  it('should not return the default InputAccessoryView if custom component is passed in', () => {
+    render(
       <RNPickerSelect
         items={selectItems}
         placeholder={placeholder}
         onValueChange={noop}
-      />,
+        InputAccessoryView={(props) => <View {...props} />}
+      />
     );
 
-    wrapper.find('[testID="ios_picker"]').props().onValueChange("orange", 2);
-    wrapper.find('[testID="ios_picker"]').props().onValueChange("yellow", 3);
-    expect(wrapper.state().selectedItem.value).toEqual("yellow");
+    openPicker();
+    expect(screen.queryByTestId('input_accessory_view')).toBeNull();
+    expect(screen.getByTestId('custom_input_accessory_view')).toBeTruthy();
   });
 
-  it("should not return the default InputAccessoryView if custom component is passed in", () => {
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        placeholder={placeholder}
-        onValueChange={noop}
-        InputAccessoryView={() => {
-          return <View />;
-        }}
-      />,
-    );
+  it('should update the orientation state when onOrientationChange is called', () => {
+    render(<RNPickerSelect items={[]} onValueChange={noop} />);
 
-    const input_accessory_view = wrapper.find(
-      '[testID="input_accessory_view"]',
-    );
-    const custom_input_accessory_view = wrapper.find(
-      '[testID="custom_input_accessory_view"]',
-    );
+    openPicker();
+    const getPickerContainerHeight = () =>
+      StyleSheet.flatten(findStyledHostAncestor(screen.getByTestId('ios_picker')).props.style)
+        .height;
 
-    expect(input_accessory_view).toHaveLength(0);
-    expect(custom_input_accessory_view).toHaveLength(1);
+    expect(getPickerContainerHeight()).toEqual(215);
+
+    fireEvent(screen.getByTestId('ios_modal'), 'orientationChange', {
+      nativeEvent: { orientation: 'landscape' },
+    });
+
+    expect(getPickerContainerHeight()).toEqual(162);
   });
 
-  it("should update the orientation state when onOrientationChange is called", () => {
-    const wrapper = shallow(<RNPickerSelect items={[]} onValueChange={noop} />);
+  it('should handle an empty items array', () => {
+    render(<RNPickerSelect items={[]} placeholder={{}} onValueChange={noop} />);
 
-    expect(wrapper.state().orientation).toEqual("portrait");
-
-    wrapper
-      .instance()
-      .onOrientationChange({ nativeEvent: { orientation: "landscape" } });
-
-    expect(wrapper.state().orientation).toEqual("landscape");
+    openPicker();
+    expect(screen.queryAllByTestId(/^picker_item_/)).toHaveLength(0);
   });
 
-  it("should handle an empty items array", () => {
-    const wrapper = shallow(
-      <RNPickerSelect items={[]} placeholder={{}} onValueChange={noop} />,
-    );
-
-    expect(wrapper.state().items).toHaveLength(0);
-  });
-
-  it("should return the expected option to a callback passed into onSelect", () => {
+  it('should return the expected option to a callback passed into onSelect', () => {
     const onValueChangeSpy = jest.fn();
-    const wrapper = shallow(
+    render(
       <RNPickerSelect
         items={selectItems}
         placeholder={placeholder}
         onValueChange={onValueChangeSpy}
-      />,
+      />
     );
 
-    wrapper.find('[testID="ios_picker"]').props().onValueChange("orange", 2);
-    expect(onValueChangeSpy).toHaveBeenCalledWith("orange", 2);
+    openPicker();
+    fireEvent(screen.getByTestId('ios_picker'), 'onValueChange', 'orange', 2);
+    expect(onValueChangeSpy).toHaveBeenCalledWith('orange', 2);
   });
 
-  it("should return the expected option to a callback passed into onSelect when the value is an object", () => {
+  it('should return the expected option to a callback passed into onSelect when the value is an object', () => {
     const onValueChangeSpy = jest.fn();
-    const wrapper = shallow(
+    render(
       <RNPickerSelect
         items={objectSelectItems}
         placeholder={placeholder}
         onValueChange={onValueChangeSpy}
-      />,
+      />
     );
 
-    wrapper
-      .find('[testID="ios_picker"]')
-      .props()
-      .onValueChange(objectSelectItems[5].value, 5);
-    expect(onValueChangeSpy).toHaveBeenCalledWith(
-      objectSelectItems[5].value,
-      5,
-    );
+    openPicker();
+    fireEvent(screen.getByTestId('ios_picker'), 'onValueChange', objectSelectItems[5].value, 5);
+    expect(onValueChangeSpy).toHaveBeenCalledWith(objectSelectItems[5].value, 5);
   });
 
-  it("should show the picker when pressed", () => {
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        placeholder={placeholder}
-        onValueChange={noop}
-      />,
-    );
+  it('should show the picker when pressed', () => {
+    render(<RNPickerSelect items={selectItems} placeholder={placeholder} onValueChange={noop} />);
 
-    const touchable = wrapper.find("TouchableOpacity").at(1);
-    touchable.simulate("press");
-    expect(wrapper.state().showPicker).toEqual(true);
+    openPicker();
+    expect(screen.getByTestId('ios_modal').props.visible).toEqual(true);
   });
 
-  it("should not show the picker when pressed if disabled", () => {
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        placeholder={placeholder}
-        onValueChange={noop}
-        disabled
-      />,
+  it('should not show the picker when pressed if disabled', () => {
+    render(
+      <RNPickerSelect items={selectItems} placeholder={placeholder} onValueChange={noop} disabled />
     );
 
-    const touchable = wrapper.find("TouchableOpacity").at(1);
-    touchable.simulate("press");
-    expect(wrapper.state().showPicker).toEqual(false);
+    openPicker();
+    expect(screen.queryByTestId('ios_modal')).toBeNull();
   });
 
   it('should show the value "RED" in the TextInput instead of the label "Red" when the inputLabel is set', () => {
     const items = [
-      {
-        label: "Red",
-        value: "red",
-        inputLabel: "RED",
-      },
-      {
-        label: "Orange",
-        value: "orange",
-      },
+      { label: 'Red', value: 'red', inputLabel: 'RED' },
+      { label: 'Orange', value: 'orange' },
     ];
 
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={items}
-        placeholder={{}}
-        onValueChange={noop}
-        value="red"
-      />,
-    );
+    render(<RNPickerSelect items={items} placeholder={{}} onValueChange={noop} value="red" />);
 
-    const textInput = wrapper.find('[testID="text_input"]');
-
-    expect(textInput.props().value).toEqual("RED");
+    expect(getInputValue()).toEqual('RED');
   });
 
-  it("should update the selected value when the `value` prop updates and call the onValueChange cb", () => {
+  it('should update the selected value when the `value` prop updates and call the onValueChange cb', () => {
     const onValueChangeSpy = jest.fn();
-    const wrapper = shallow(
+    const renderWithValue = (value) => (
       <RNPickerSelect
         items={selectItems}
         placeholder={{}}
         onValueChange={onValueChangeSpy}
-        value="red"
-      />,
+        value={value}
+      />
     );
+    const { rerender } = render(renderWithValue('red'));
 
-    expect(wrapper.state().selectedItem.value).toEqual("red");
+    expect(getInputValue()).toEqual('Red');
 
-    wrapper.setProps({ value: "orange" });
-    expect(onValueChangeSpy).toBeCalledWith("orange", 1);
-    expect(wrapper.state().selectedItem.value).toEqual("orange");
+    rerender(renderWithValue('orange'));
+    expect(onValueChangeSpy).toBeCalledWith('orange', 1);
+    expect(getInputValue()).toEqual('Orange');
 
-    wrapper.setProps({ value: "yellow" });
-    expect(onValueChangeSpy).toBeCalledWith("yellow", 2);
-    expect(wrapper.state().selectedItem.value).toEqual("yellow");
+    rerender(renderWithValue('yellow'));
+    expect(onValueChangeSpy).toBeCalledWith('yellow', 2);
+    expect(getInputValue()).toEqual('Yellow');
   });
 
-  it("should update the items when the `items` prop updates", () => {
-    const wrapper = shallow(
+  it('should update the items when the `items` prop updates', () => {
+    const { rerender } = render(
+      <RNPickerSelect items={selectItems} placeholder={placeholder} onValueChange={noop} />
+    );
+
+    openPicker();
+    // 6 items + 1 placeholder
+    expect(screen.queryAllByTestId(/^picker_item_/)).toHaveLength(7);
+
+    rerender(
       <RNPickerSelect
-        items={selectItems}
+        items={selectItems.concat([violet])}
         placeholder={placeholder}
         onValueChange={noop}
-      />,
+      />
     );
-
-    expect(wrapper.state().items).toEqual([placeholder].concat(selectItems));
-
-    const selectItemsPlusViolet = selectItems.concat([violet]);
-
-    wrapper.setProps({ items: selectItemsPlusViolet });
-    expect(wrapper.state().items).toEqual(
-      [placeholder].concat(selectItemsPlusViolet),
-    );
+    expect(screen.queryAllByTestId(/^picker_item_/)).toHaveLength(8);
   });
 
-  it("should should handle having no placeholder", () => {
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        placeholder={{}}
-        onValueChange={noop}
-      />,
-    );
+  it('should handle having no placeholder', () => {
+    render(<RNPickerSelect items={selectItems} placeholder={{}} onValueChange={noop} />);
 
-    expect(wrapper.state().items).toEqual(selectItems);
+    openPicker();
+    expect(screen.queryAllByTestId(/^picker_item_/)).toHaveLength(6);
   });
 
-  it("should should show the icon container the Icon prop receives a component", () => {
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        onValueChange={noop}
-        Icon={() => {
-          return <View />;
-        }}
-      />,
-    );
+  it('should show the icon container when the Icon prop receives a component', () => {
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} Icon={() => <View />} />);
 
-    expect(wrapper.find('[testID="icon_container"]')).toHaveLength(1);
+    expect(screen.getByTestId('icon_container')).toBeTruthy();
   });
 
-  it("should should not show the icon container when the Icon prop is empty", () => {
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop} />,
-    );
+  it('should not show the icon container when the Icon prop is empty', () => {
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-    expect(wrapper.find('[testID="icon_container"]')).toHaveLength(0);
+    expect(screen.queryByTestId('icon_container')).toBeNull();
   });
 
-  it("should call Keyboard.dismiss when opened", () => {
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop} />,
-    );
+  it('should call Keyboard.dismiss when opened', () => {
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-    const touchable = wrapper.find('[testID="ios_touchable_wrapper"]');
-    touchable.simulate("press");
+    openPicker();
 
     expect(Keyboard.dismiss).toHaveBeenCalledTimes(1);
   });
 
   it("should reset to the first item (typically the placeholder) if a value is passed in that doesn't exist in the `items` array", () => {
-    const wrapper = shallow(
+    const { rerender } = render(
       <RNPickerSelect
         items={selectItems}
         placeholder={placeholder}
         onValueChange={noop}
         value={undefined}
-      />,
+      />
     );
 
-    wrapper.find('[testID="ios_picker"]').props().onValueChange("orange", 2);
-    expect(wrapper.state().selectedItem.value).toEqual("orange");
-    wrapper.setProps({ value: "violet" });
-    expect(wrapper.state().selectedItem).toEqual(placeholder);
-  });
+    openPicker();
+    fireEvent(screen.getByTestId('ios_picker'), 'onValueChange', 'orange', 2);
+    expect(getInputValue()).toEqual('Orange');
 
-  it("should set the selected value to state (Android)", () => {
-    Platform.OS = "android";
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop} />,
-    );
-
-    wrapper
-      .find('[testID="android_picker"]')
-      .props()
-      .onValueChange("orange", 2);
-    expect(wrapper.state().selectedItem.value).toEqual("orange");
-  });
-
-  it("should render the headless component when a child is passed in (Android)", () => {
-    Platform.OS = "android";
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop}>
-        <View />
-      </RNPickerSelect>,
-    );
-
-    const component = wrapper.find('[testID="android_picker_headless"]');
-    expect(component).toHaveLength(1);
-  });
-
-  it("should set the selected value to state (Web)", () => {
-    Platform.OS = "web";
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop} />,
-    );
-
-    wrapper.find('[testID="web_picker"]').props().onValueChange("orange", 2);
-    expect(wrapper.state().selectedItem.value).toEqual("orange");
-  });
-
-  it("should call the onDonePress callback when set (iOS)", () => {
-    Platform.OS = "ios";
-    const onDonePressSpy = jest.fn();
-    const wrapper = shallow(
+    rerender(
       <RNPickerSelect
         items={selectItems}
+        placeholder={placeholder}
         onValueChange={noop}
-        onDonePress={onDonePressSpy}
-      />,
+        value="violet"
+      />
+    );
+    expect(getInputValue()).toEqual(placeholder.label);
+  });
+
+  it('should set the selected value to state (Android)', () => {
+    Platform.OS = 'android';
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
+
+    fireEvent(screen.getByTestId('android_picker'), 'onValueChange', 'orange', 2);
+    expect(screen.getByTestId('android_picker').props.selectedValue).toEqual('orange');
+  });
+
+  it('should render the headless component when a child is passed in (Android)', () => {
+    Platform.OS = 'android';
+    render(
+      <RNPickerSelect items={selectItems} onValueChange={noop}>
+        <View />
+      </RNPickerSelect>
     );
 
-    wrapper.find('[testID="done_button"]').simulate("press");
+    expect(
+      screen.getByTestId('android_picker_headless', { includeHiddenElements: true })
+    ).toBeTruthy();
+  });
+
+  it('should set the selected value to state (Web)', () => {
+    Platform.OS = 'web';
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
+
+    fireEvent(screen.getByTestId('web_picker'), 'onValueChange', 'orange', 2);
+    expect(screen.getByTestId('web_picker').props.selectedValue).toEqual('orange');
+  });
+
+  it('should call the onDonePress callback when set (iOS)', () => {
+    const onDonePressSpy = jest.fn();
+    render(
+      <RNPickerSelect items={selectItems} onValueChange={noop} onDonePress={onDonePressSpy} />
+    );
+
+    openPicker();
+    fireEvent.press(screen.getByTestId('done_button'));
 
     expect(onDonePressSpy).toHaveBeenCalledWith();
     expect(onDonePressSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("should update the Done styling during a press (iOS)", () => {
-    Platform.OS = "ios";
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop} />,
-    );
+  it('should update the Done styling during a press (iOS)', () => {
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-    const done_button = wrapper.find('[testID="done_button"]');
+    openPicker();
+    const doneButton = screen.getByTestId('done_button');
+    const getDoneTextStyle = () => screen.getByTestId('done_text').props.style;
+    const stylesBefore = getDoneTextStyle();
 
-    done_button.simulate("pressIn");
-    expect(wrapper.state().doneDepressed).toEqual(true);
+    fireEvent(doneButton, 'pressIn');
+    expect(getDoneTextStyle()).not.toEqual(stylesBefore);
 
-    done_button.simulate("pressOut");
-    expect(wrapper.state().doneDepressed).toEqual(false);
+    fireEvent(doneButton, 'pressOut');
+    expect(getDoneTextStyle()).toEqual(stylesBefore);
   });
 
-  it("should call the onShow callback when set (iOS)", () => {
-    Platform.OS = "ios";
+  it('should call the onShow callback when set (iOS)', () => {
     const onShowSpy = jest.fn();
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        onValueChange={noop}
-        modalProps={{
-          onShow: onShowSpy,
-        }}
-      />,
+    render(
+      <RNPickerSelect items={selectItems} onValueChange={noop} modalProps={{ onShow: onShowSpy }} />
     );
-    wrapper.find('[testID="ios_modal"]').props().onShow();
+
+    openPicker();
+    fireEvent(screen.getByTestId('ios_modal'), 'show');
     expect(onShowSpy).toHaveBeenCalledWith();
   });
 
-  it("should call the onDismiss callback when set (iOS)", () => {
-    Platform.OS = "ios";
+  it('should call the onDismiss callback when set (iOS)', () => {
     const onDismissSpy = jest.fn();
-    const wrapper = shallow(
+    render(
       <RNPickerSelect
         items={selectItems}
         onValueChange={noop}
-        modalProps={{
-          onDismiss: onDismissSpy,
-        }}
-      />,
+        modalProps={{ onDismiss: onDismissSpy }}
+      />
     );
-    wrapper.find('[testID="ios_modal"]').props().onDismiss();
+
+    openPicker();
+    fireEvent(screen.getByTestId('ios_modal'), 'dismiss');
     expect(onDismissSpy).toHaveBeenCalledWith();
   });
 
-  it("should call the onOpen callback when set (iOS)", () => {
-    Platform.OS = "ios";
+  it('should call the onOpen callback when set (iOS)', () => {
     const onOpenSpy = jest.fn();
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        onValueChange={noop}
-        onOpen={onOpenSpy}
-      />,
-    );
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} onOpen={onOpenSpy} />);
 
-    const touchable = wrapper.find('[testID="ios_touchable_wrapper"]');
-    touchable.simulate("press");
-
+    openPicker();
     expect(onOpenSpy).toHaveBeenCalledWith();
   });
 
-  it("should call the onOpen callback when set (Android)", () => {
-    Platform.OS = "android";
+  it('should call the onOpen callback when set (Android)', () => {
+    Platform.OS = 'android';
     const onOpenSpy = jest.fn();
-    const wrapper = shallow(
+    render(
       <RNPickerSelect
         items={selectItems}
         onValueChange={noop}
         onOpen={onOpenSpy}
         useNativeAndroidPickerStyle={false}
-      />,
+      />
     );
 
-    const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-    touchable.simulate("press");
-
+    fireEvent.press(screen.getByTestId('android_touchable_wrapper'));
     expect(onOpenSpy).toHaveBeenCalledWith();
   });
 
-  it("should use a View when fixAndroidTouchableBug=true (Android)", () => {
-    Platform.OS = "android";
-    const wrapper = shallow(
+  it('should use a View when fixAndroidTouchableBug=true (Android)', () => {
+    Platform.OS = 'android';
+    render(
       <RNPickerSelect
         items={selectItems}
         onValueChange={noop}
         useNativeAndroidPickerStyle={false}
         fixAndroidTouchableBug
-      />,
+      />
     );
 
-    const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-
-    expect(touchable.type().displayName).toEqual("View");
+    expect(screen.getByTestId('android_touchable_wrapper').parent.type).toBe(View);
   });
 
-  describe("Android headless mode accessibility", () => {
+  describe('Android headless mode accessibility', () => {
     beforeEach(() => {
-      Platform.OS = "android";
+      Platform.OS = 'android';
     });
 
-    it("should have accessibility props on the wrapper (Android headless)", () => {
-      const wrapper = shallow(
+    const renderHeadless = (props = {}) =>
+      render(
         <RNPickerSelect
           items={selectItems}
           onValueChange={noop}
           useNativeAndroidPickerStyle={false}
-          pickerProps={{
-            accessibilityLabel: "Select an item",
-          }}
-        />,
+          {...props}
+        />
       );
 
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
+    const getWrapperProps = () => screen.getByTestId('android_touchable_wrapper').props;
 
-      expect(touchable.props().accessible).toEqual(true);
-      expect(touchable.props().accessibilityRole).toEqual("combobox");
-      expect(touchable.props().accessibilityLabel).toEqual("Select an item");
-      expect(touchable.props().accessibilityState).toEqual({ disabled: false });
-      expect(touchable.props().accessibilityActions).toEqual([
-        { name: "activate" },
-      ]);
-      expect(touchable.props().onAccessibilityAction).toBeDefined();
+    it('should have accessibility props on the wrapper (Android headless)', () => {
+      renderHeadless({ pickerProps: { accessibilityLabel: 'Select an item' } });
+
+      const props = getWrapperProps();
+
+      expect(props.accessible).toEqual(true);
+      expect(props.accessibilityRole).toEqual('combobox');
+      expect(props.accessibilityLabel).toEqual('Select an item');
+      expect(props.accessibilityState).toEqual({ disabled: false });
+      expect(props.accessibilityActions).toEqual([{ name: 'activate' }]);
+      expect(props.onAccessibilityAction).toBeDefined();
     });
 
-    it("should use accessibilityLabel from pickerProps (Android headless)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          placeholder={{}}
-          onValueChange={noop}
-          useNativeAndroidPickerStyle={false}
-          value="orange"
-          pickerProps={{
-            accessibilityLabel: "Choose a color",
-          }}
-        />,
-      );
+    it('should use accessibilityLabel from pickerProps (Android headless)', () => {
+      renderHeadless({
+        placeholder: {},
+        value: 'orange',
+        pickerProps: { accessibilityLabel: 'Choose a color' },
+      });
 
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-
-      expect(touchable.props().accessibilityLabel).toEqual("Choose a color");
+      expect(getWrapperProps().accessibilityLabel).toEqual('Choose a color');
     });
 
-    it("should have undefined accessibilityLabel when not provided via pickerProps (Android headless)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          placeholder={{}}
-          onValueChange={noop}
-          useNativeAndroidPickerStyle={false}
-          value="orange"
-        />,
-      );
+    it('should have undefined accessibilityLabel when not provided via pickerProps (Android headless)', () => {
+      renderHeadless({ placeholder: {}, value: 'orange' });
 
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-
-      expect(touchable.props().accessibilityLabel).toBeUndefined();
+      expect(getWrapperProps().accessibilityLabel).toBeUndefined();
     });
 
-    it("should have importantForAccessibility on inner container (Android headless)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          onValueChange={noop}
-          useNativeAndroidPickerStyle={false}
-        />,
-      );
+    it('should have importantForAccessibility on inner container (Android headless)', () => {
+      renderHeadless();
 
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-      const innerContainer = touchable.children().first();
+      const innerContainer = screen.getByTestId('android_touchable_wrapper').children[0];
 
-      expect(innerContainer.props().importantForAccessibility).toEqual(
-        "no-hide-descendants",
-      );
+      expect(innerContainer.props.importantForAccessibility).toEqual('no-hide-descendants');
     });
 
-    it("should not trigger picker when disabled and accessibility action is called (Android headless)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          onValueChange={noop}
-          useNativeAndroidPickerStyle={false}
-          disabled
-        />,
-      );
+    it('should not trigger picker when disabled and accessibility action is called (Android headless)', () => {
+      renderHeadless({ disabled: true });
 
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-      const onAccessibilityAction = touchable.props().onAccessibilityAction;
+      const { onAccessibilityAction } = getWrapperProps();
 
-      // This should not throw and should be a no-op when disabled
       expect(() => {
-        onAccessibilityAction({ nativeEvent: { actionName: "activate" } });
+        onAccessibilityAction({ nativeEvent: { actionName: 'activate' } });
       }).not.toThrow();
     });
 
-    it("should set accessibilityState.disabled to true when disabled (Android headless)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          onValueChange={noop}
-          useNativeAndroidPickerStyle={false}
-          disabled
-        />,
-      );
+    it('should set accessibilityState.disabled to true when disabled (Android headless)', () => {
+      renderHeadless({ disabled: true });
 
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-
-      expect(touchable.props().accessibilityState).toEqual({ disabled: true });
+      expect(getWrapperProps().accessibilityState).toEqual({ disabled: true });
     });
 
     it('should call pickerRef.focus() when accessibility action "activate" is triggered (Android headless)', () => {
       const mockFocus = jest.fn();
-      const mockRef = { current: { focus: mockFocus } };
+      renderHeadless({ pickerProps: { ref: { current: { focus: mockFocus } } } });
 
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          onValueChange={noop}
-          useNativeAndroidPickerStyle={false}
-          pickerProps={{ ref: mockRef }}
-        />,
-      );
-
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-      const onAccessibilityAction = touchable.props().onAccessibilityAction;
-
-      onAccessibilityAction({ nativeEvent: { actionName: "activate" } });
+      act(() => {
+        getWrapperProps().onAccessibilityAction({ nativeEvent: { actionName: 'activate' } });
+      });
 
       expect(mockFocus).toHaveBeenCalledTimes(1);
     });
 
-    it("should not call pickerRef.focus() for non-activate actions (Android headless)", () => {
+    it('should not call pickerRef.focus() for non-activate actions (Android headless)', () => {
       const mockFocus = jest.fn();
-      const mockRef = { current: { focus: mockFocus } };
+      renderHeadless({ pickerProps: { ref: { current: { focus: mockFocus } } } });
 
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          onValueChange={noop}
-          useNativeAndroidPickerStyle={false}
-          pickerProps={{ ref: mockRef }}
-        />,
-      );
-
-      const touchable = wrapper.find('[testID="android_touchable_wrapper"]');
-      const onAccessibilityAction = touchable.props().onAccessibilityAction;
-
-      onAccessibilityAction({ nativeEvent: { actionName: "longpress" } });
+      act(() => {
+        getWrapperProps().onAccessibilityAction({ nativeEvent: { actionName: 'longpress' } });
+      });
 
       expect(mockFocus).not.toHaveBeenCalled();
     });
   });
 
-  describe("iOS mode accessibility", () => {
-    beforeEach(() => {
-      Platform.OS = "ios";
-    });
+  describe('iOS mode accessibility', () => {
+    const getWrapperProps = () => screen.getByTestId('ios_touchable_wrapper').props;
 
-    it("should have accessibility props on the wrapper (iOS)", () => {
-      const wrapper = shallow(
+    it('should have accessibility props on the wrapper (iOS)', () => {
+      render(
         <RNPickerSelect
           items={selectItems}
           onValueChange={noop}
-          pickerProps={{
-            accessibilityLabel: "Select a language",
-          }}
-        />,
+          pickerProps={{ accessibilityLabel: 'Select a language' }}
+        />
       );
 
-      const touchable = wrapper.find('[testID="ios_touchable_wrapper"]');
+      const props = getWrapperProps();
 
-      expect(touchable.props().accessible).toEqual(true);
-      expect(touchable.props().accessibilityRole).toEqual("button");
-      expect(touchable.props().accessibilityLabel).toEqual("Select a language");
-      expect(touchable.props().accessibilityState).toEqual({ disabled: false, expanded: false });
+      expect(props.accessible).toEqual(true);
+      expect(props.accessibilityRole).toEqual('button');
+      expect(props.accessibilityLabel).toEqual('Select a language');
+      expect(props.accessibilityState).toEqual({ disabled: false, expanded: false });
     });
 
-    it("should use accessibilityLabel from pickerProps (iOS)", () => {
-      const wrapper = shallow(
+    it('should use accessibilityLabel from pickerProps (iOS)', () => {
+      render(
         <RNPickerSelect
           items={selectItems}
           onValueChange={noop}
-          pickerProps={{
-            accessibilityLabel: "Choose a color",
-          }}
-        />,
+          pickerProps={{ accessibilityLabel: 'Choose a color' }}
+        />
       );
 
-      const touchable = wrapper.find('[testID="ios_touchable_wrapper"]');
-
-      expect(touchable.props().accessibilityLabel).toEqual("Choose a color");
+      expect(getWrapperProps().accessibilityLabel).toEqual('Choose a color');
     });
 
-    it("should have undefined accessibilityLabel when not provided via pickerProps (iOS)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect items={selectItems} onValueChange={noop} />,
-      );
+    it('should have undefined accessibilityLabel when not provided via pickerProps (iOS)', () => {
+      render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-      const touchable = wrapper.find('[testID="ios_touchable_wrapper"]');
-
-      expect(touchable.props().accessibilityLabel).toBeUndefined();
+      expect(getWrapperProps().accessibilityLabel).toBeUndefined();
     });
 
-    it("should set accessibilityState.expanded to true when picker is open (iOS)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect items={selectItems} onValueChange={noop} />,
-      );
+    it('should set accessibilityState.expanded to true when picker is open (iOS)', () => {
+      render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-      wrapper.find('[testID="ios_touchable_wrapper"]').simulate("press");
+      openPicker();
 
-      const touchable = wrapper.find('[testID="ios_touchable_wrapper"]');
-
-      expect(touchable.props().accessibilityState).toEqual({ disabled: false, expanded: true });
+      expect(getWrapperProps().accessibilityState).toEqual({ disabled: false, expanded: true });
     });
 
-    it("should set accessibilityState.disabled to true when disabled (iOS)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect items={selectItems} onValueChange={noop} disabled />,
-      );
+    it('should set accessibilityState.disabled to true when disabled (iOS)', () => {
+      render(<RNPickerSelect items={selectItems} onValueChange={noop} disabled />);
 
-      const touchable = wrapper.find('[testID="ios_touchable_wrapper"]');
-
-      expect(touchable.props().accessibilityState).toEqual({ disabled: true, expanded: false });
+      expect(getWrapperProps().accessibilityState).toEqual({ disabled: true, expanded: false });
     });
 
-    it("should have accessibilityRole button on Done button (iOS)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect items={selectItems} onValueChange={noop} />,
-      );
+    it('should have accessibilityRole button on Done button (iOS)', () => {
+      render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-      wrapper.find('[testID="ios_touchable_wrapper"]').simulate("press");
+      openPicker();
+      const doneButton = screen.getByTestId('done_button');
 
-      const doneButton = wrapper.find('[testID="done_button"]');
-
-      expect(doneButton.props().accessibilityRole).toEqual("button");
-      expect(doneButton.props().accessibilityLabel).toEqual("Done");
+      expect(doneButton.props.accessibilityRole).toEqual('button');
+      expect(doneButton.props.accessibilityLabel).toEqual('Done');
     });
 
-    it("should use custom doneText as accessibilityLabel on Done button (iOS)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          onValueChange={noop}
-          doneText="Confirm"
-        />,
-      );
+    it('should use custom doneText as accessibilityLabel on Done button (iOS)', () => {
+      render(<RNPickerSelect items={selectItems} onValueChange={noop} doneText="Confirm" />);
 
-      wrapper.find('[testID="ios_touchable_wrapper"]').simulate("press");
+      openPicker();
 
-      const doneButton = wrapper.find('[testID="done_button"]');
-
-      expect(doneButton.props().accessibilityLabel).toEqual("Confirm");
+      expect(screen.getByTestId('done_button').props.accessibilityLabel).toEqual('Confirm');
     });
 
-    it("should announce the dismiss overlay as a button labeled Dismiss by default (iOS)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect items={selectItems} onValueChange={noop} />,
-      );
+    it('should announce the dismiss overlay as a button labeled Dismiss by default (iOS)', () => {
+      render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-      const dismissOverlay = wrapper.find('[testID="ios_modal_top"]');
+      openPicker();
+      const dismissOverlay = screen.getByTestId('ios_modal_top');
 
-      expect(dismissOverlay.props().accessibilityRole).toEqual("button");
-      expect(dismissOverlay.props().accessibilityLabel).toEqual("Dismiss");
+      expect(dismissOverlay.props.accessibilityRole).toEqual('button');
+      expect(dismissOverlay.props.accessibilityLabel).toEqual('Dismiss');
     });
 
-    it("should use custom dismissText as accessibilityLabel on the dismiss overlay (iOS)", () => {
-      const wrapper = shallow(
-        <RNPickerSelect
-          items={selectItems}
-          onValueChange={noop}
-          dismissText="Close"
-        />,
-      );
+    it('should use custom dismissText as accessibilityLabel on the dismiss overlay (iOS)', () => {
+      render(<RNPickerSelect items={selectItems} onValueChange={noop} dismissText="Close" />);
 
-      const dismissOverlay = wrapper.find('[testID="ios_modal_top"]');
+      openPicker();
 
-      expect(dismissOverlay.props().accessibilityLabel).toEqual("Close");
+      expect(screen.getByTestId('ios_modal_top').props.accessibilityLabel).toEqual('Close');
     });
   });
 
-  it("should call the onClose callback when set", () => {
-    Platform.OS = "ios";
+  it('should call the onClose callback when set', () => {
     const onCloseSpy = jest.fn();
-    const wrapper = shallow(
-      <RNPickerSelect
-        items={selectItems}
-        onValueChange={noop}
-        onClose={onCloseSpy}
-      />,
-    );
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} onClose={onCloseSpy} />);
 
-    const touchable = wrapper.find('[testID="done_button"]');
-    // Open
-    touchable.simulate("press");
-    // Close
-    touchable.simulate("press");
+    openPicker();
+    fireEvent.press(screen.getByTestId('done_button'));
 
     expect(onCloseSpy).toHaveBeenCalledWith(true);
   });
 
-  it("should close the modal when the empty area above the picker is tapped", () => {
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop} />,
-    );
+  it('should close the modal when the empty area above the picker is tapped', () => {
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} />);
 
-    jest.spyOn(wrapper.instance(), "togglePicker");
+    openPicker();
+    expect(screen.getByTestId('ios_modal').props.visible).toEqual(true);
 
-    const touchable = wrapper.find('[testID="ios_modal_top"]');
-    touchable.simulate("press");
-
-    expect(wrapper.instance().togglePicker).toHaveBeenCalledWith(true);
+    fireEvent.press(screen.getByTestId('ios_modal_top'));
+    expect(screen.queryByTestId('ios_modal')).toBeNull();
   });
 
-  it("should use the dark theme when `darkTheme` prop is provided on iOS", () => {
-    Platform.OS = "ios";
+  it('should use the dark theme when `darkTheme` prop is provided on iOS', () => {
+    render(<RNPickerSelect items={selectItems} onValueChange={noop} darkTheme />);
 
-    const wrapper = shallow(
-      <RNPickerSelect items={selectItems} onValueChange={noop} darkTheme />,
-    );
+    openPicker();
+    const { style } = screen.getByTestId('input_accessory_view').props;
 
-    const input_accessory_view = wrapper.find(
-      '[testID="input_accessory_view"]',
-    );
-    const darkThemeStyle = input_accessory_view.get(0).props.style[1];
-
-    expect(darkThemeStyle).toHaveProperty("backgroundColor", "#232323");
+    expect(StyleSheet.flatten(style)).toHaveProperty('backgroundColor', '#232323');
   });
 
-  // TODO - fix
-  xdescribe("getDerivedStateFromProps", () => {
-    it("should return null when nothing changes", () => {
-      const nextProps = {
-        placeholder,
-        value: selectItems[0].value,
-        onValueChange() {},
-        items: selectItems,
-      };
-      const prevState = {
-        items: [placeholder].concat(selectItems),
-        selectedItem: selectItems[0],
-      };
+  it('should apply custom styles to dropdown items', () => {
+    const customDropdownItemStyle = { backgroundColor: '#d0d4da', color: '#000' };
 
-      expect(
-        RNPickerSelect.getDerivedStateFromProps(nextProps, prevState),
-      ).toEqual(null);
-    });
-
-    it("should return a new items state when the items change", () => {
-      const nextProps = {
-        placeholder,
-        value: selectItems[0].value,
-        onValueChange() {},
-        items: selectItems.concat([violet]),
-      };
-      const prevState = {
-        items: [placeholder].concat(selectItems),
-        selectedItem: selectItems[0],
-      };
-
-      expect(
-        RNPickerSelect.getDerivedStateFromProps(nextProps, prevState),
-      ).toEqual({
-        items: [placeholder].concat(selectItems).concat([violet]),
-      });
-    });
-
-    it("should return a new items state when the placeholder changes", () => {
-      const newPlaceholder = {
-        label: "Select a thing...",
-        value: null,
-      };
-      const nextProps = {
-        placeholder: newPlaceholder,
-        value: selectItems[0].value,
-        onValueChange() {},
-        items: selectItems,
-      };
-      const prevState = {
-        items: [placeholder].concat(selectItems),
-        selectedItem: selectItems[0],
-      };
-
-      expect(
-        RNPickerSelect.getDerivedStateFromProps(nextProps, prevState),
-      ).toEqual({
-        items: [newPlaceholder].concat(selectItems),
-      });
-    });
-
-    it("should return a new selectedItem state when the value changes", () => {
-      const nextProps = {
-        placeholder,
-        value: selectItems[1].value,
-        onValueChange() {},
-        items: selectItems,
-      };
-      const prevState = {
-        items: [placeholder].concat(selectItems),
-        selectedItem: selectItems[0],
-      };
-
-      expect(
-        RNPickerSelect.getDerivedStateFromProps(nextProps, prevState),
-      ).toEqual({
-        selectedItem: selectItems[1],
-      });
-    });
-  });
-
-  it("should apply custom styles to dropdown items", () => {
-    const customDropdownItemStyle = {
-      backgroundColor: "#d0d4da",
-      color: "#000",
-    };
-
-    const wrapper = shallow(
+    render(
       <RNPickerSelect
         items={selectItems}
         placeholder={placeholder}
         onValueChange={noop}
         dropdownItemStyle={customDropdownItemStyle}
-      />,
+      />
     );
 
-    wrapper.find('[testID="ios_touchable_wrapper"]').simulate("press");
-
-    const pickerItems = wrapper.find("Picker").find("Picker.Item");
-
-    pickerItems.forEach((item) => {
-      expect(item.props().style).toEqual(customDropdownItemStyle);
+    openPicker();
+    selectItems.forEach(({ value }) => {
+      expect(screen.getByTestId(`picker_item_${value}`).props.style).toEqual(
+        customDropdownItemStyle
+      );
     });
   });
 
-  it("should apply custom styles to the active dropdown item", () => {
-    const customActiveItemStyle = {
-      backgroundColor: "#d0d4da",
-      color: "#000",
-    };
-
-    const selectItems = [
-      { label: "Item 1", value: "item1", key: "1" },
-      { label: "Item 2", value: "item2", key: "2" },
+  it('should apply custom styles to the active dropdown item', () => {
+    const customActiveItemStyle = { backgroundColor: '#d0d4da', color: '#000' };
+    const items = [
+      { label: 'Item 1', value: 'item1', key: '1' },
+      { label: 'Item 2', value: 'item2', key: '2' },
     ];
 
-    const placeholder = { label: "Select an item...", value: null };
-
-    const wrapper = shallow(
+    render(
       <RNPickerSelect
-        items={selectItems}
-        placeholder={placeholder}
-        onValueChange={() => {}}
+        items={items}
+        placeholder={{ label: 'Select an item...', value: null }}
+        onValueChange={noop}
         activeItemStyle={customActiveItemStyle}
-        value="item2" // Select "Item 2"
-      />,
+        value="item2"
+      />
     );
 
-    // Open the picker
-    wrapper.find('[testID="ios_touchable_wrapper"]').simulate("press");
-
-    // Find picker items
-    const pickerItems = wrapper.find("Picker").find("PickerItem");
-
-    // Ensure picker items are found
-    expect(pickerItems.length).toBeGreaterThan(0);
-
-    // Check if the active item has the custom styles
-    const activeItem = pickerItems.findWhere(
-      (item) => item.prop("value") === "item2",
-    );
-
-    // Ensure activeItem is found
-    expect(activeItem.exists()).toBe(true);
-
-    // Check styles applied to the active item
-    expect(activeItem.prop("style")).toEqual(customActiveItemStyle);
+    openPicker();
+    expect(screen.getByTestId('picker_item_item2').props.style).toEqual(customActiveItemStyle);
   });
 });
