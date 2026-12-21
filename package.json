@@ -55,6 +55,9 @@
     "react-native": "0.57.7",
     "react-test-renderer": "^19.0.0"
   },
+  "resolutions": {
+    "shell-quote": "^1.9.0"
+  },
   "peerDependencies": {
     "@react-native-picker/picker": "^2.4.0"
   },
