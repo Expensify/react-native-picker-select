@@ -78,5 +78,8 @@
     "transformIgnorePatterns": [
       "node_modules/?!(@react-native-picker/picker)"
     ]
+  },
+  "resolutions": {
+    "cross-spawn": "^7.1.2"
   }
 }
