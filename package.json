@@ -55,6 +55,7 @@
     "react-test-renderer": "18.2.0"
   },
   "resolutions": {
+    "@babel/traverse": "^7.23.2",
     "compression": "^1.8.2",
     "cross-spawn": "^7.1.2",
     "minimist": "^1.2.8",
